@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Du hast Post!</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(180deg, #6ab8d8 0%, #4a9630 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Georgia, "Times New Roman", serif;
+      overflow: hidden;
+    }
+
+    .stage {
+      width: min(720px, 96vw);
+      aspect-ratio: 720 / 540;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+      background: #87CEEB;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="scene" width="720" height="540" aria-label="Interaktiver Brief für Laura &amp; Lennart"></canvas>
+  </div>
+
+  <script>
+    // ==========================================
+    // HIER DEINEN BRIEF ANPASSEN
+    // ==========================================
+    const FENSTER_TITEL = "Du hast Post!";
+    const UEBERSCHRIFT = "Laura & Lennart";
+    const NACHRICHT =
+      "Herzlichen Glückwunsch zu zweimal 30!\n" +
+      "Zu diesem neuen Meilenstein wollen wir eine ganz besondere Erinnerung mit euch schaffen!\n\n" +
+      "Deshalb laden wir euch herzlich auf einen entspannten Familienurlaub 2028 ein <3  \n\n" +
+      "Datum, Ziel und Unterkunft werden wir gemeinsam raussuchen, so dass für jeden etwas dabei ist.\n\n" +
+      "Wir hoffen, wir können euch damit eine Freude machen und freuen uns darauf neue unvergessliche Momente mit euch zu schaffen";
+    const ABSENDER = "Liebe Grüße,\nFamilie Zielinski, Kroll und Abilov";
+    const SCHLIESSEN_TEXT = ""; // Optional z.B. "Brief schließen" eintragen
+    // ==========================================
+
+    document.title = FENSTER_TITEL;
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    const W = 720;
+    const H = 540;
+
+    // HiDPI / Retina-Unterstützung für scharfe Darstellung
+    function setupHiDPI() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    setupHiDPI();
+    window.addEventListener("resize", setupHiDPI);
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function easeInOut(t) {
+      return t * t * (3 - 2 * t);
+    }
+
+    // Briefumschlag-Geometrie (Mitte)
+    const CX = W / 2;
+    const CY = 325;
+    const EW = 240;
+    const EH = 150;
+    const x0 = CX - EW / 2;
+    const x1 = CX + EW / 2;
+    const y0 = CY - EH / 2;
+    const y1 = CY + EH / 2;
+
+    // Papier-Start- und Endkoordinaten [x0, y0, x1, y1]
+    const paperStart = [x0 + 16, y0 + 16, x1 - 16, y1 - 10];
+    const paperLifted = [x0 + 16, y0 + 16 - 150, x1 - 16, y1 - 10 - 150];
+    const paperFull = [110, 48, 610, 492];
+
+    // Ziehende Wolken
+    const clouds = [
+      { cx: 110, cy: 85, scale: 1.0, speed: 0.35 },
+      { cx: 370, cy: 65, scale: 0.85, speed: 0.22 },
+      { cx: 540, cy: 145, scale: 0.7, speed: 0.18 },
+    ];
+
+    // Grashalme & Blumen (identisch zu Python random.Random(42))
+    const grassBlades = [[669, 383], [40, 425], [265, 412], [157, 381], [573, 377], [619, 463], [47, 362], [110, 410], [253, 484], [631, 361], [589, 405], [680, 494], [444, 411], [474, 505], [299, 356], [178, 463], [363, 426], [174, 410], [359, 381], [109, 452], [114, 446], [367, 509], [285, 366], [485, 492], [142, 451], [95, 496], [315, 515], [648, 447], [606, 404], [86, 366], [692, 413], [311, 375], [253, 380], [404, 426], [479, 517], [388, 396], [394, 445], [229, 526], [288, 520], [88, 510], [665, 398], [561, 417], [182, 473], [403, 424], [670, 497]];
+    const flowers = [[77, 418, "#FFFFFF"], [343, 462, "#FF9EBB"], [87, 414, "#FF9EBB"], [237, 487, "#D8B4FE"], [678, 477, "#FFE066"], [272, 503, "#FF9EBB"], [618, 469, "#D8B4FE"], [161, 490, "#D8B4FE"], [113, 372, "#FFFFFF"], [176, 520, "#FFE066"], [452, 512, "#FFFFFF"], [414, 457, "#D8B4FE"], [561, 424, "#FFFFFF"], [137, 497, "#FF9EBB"], [676, 447, "#FFFFFF"], [320, 471, "#FFE066"], [484, 360, "#FF9EBB"], [532, 405, "#FFFFFF"], [660, 436, "#FFE066"], [176, 455, "#FFE066"], [572, 495, "#FFFFFF"], [633, 442, "#D8B4FE"], [39, 388, "#FF9EBB"], [79, 421, "#FFFFFF"]];
+
+    // Animationszustand: IDLE -> OPENING_FLAP -> SLIDING_OUT -> EXPANDING -> OPEN
+    let state = "IDLE";
+    let idlePhase = 0.0;
+    let currentOffset = 0.0;
+    let startOffset = 0.0;
+    let animT = 0.0;
+    let flapProgress = 0.0;
+    let flapBehindPaper = false;
+    let paperVisible = false;
+    let paperOnTop = false;
+    let paperCoords = [...paperStart];
+
+    // Hilfsfunktionen zum Zeichnen (analog zu Tkinter-Koordinaten)
+    function drawOval(ox0, oy0, ox1, oy1, fill, stroke = null, lineWidth = 1) {
+      const rx = (ox1 - ox0) / 2;
+      const ry = (oy1 - oy0) / 2;
+      const ocx = ox0 + rx;
+      const ocy = oy0 + ry;
+      ctx.beginPath();
+      ctx.ellipse(ocx, ocy, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    function drawRect(rx0, ry0, rx1, ry1, fill, stroke = null, lineWidth = 1) {
+      const w = rx1 - rx0;
+      const h = ry1 - ry0;
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(rx0, ry0, w, h);
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.strokeRect(rx0, ry0, w, h);
+      }
+    }
+
+    function drawPolygon(points, fill, stroke = null, lineWidth = 1) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = "miter";
+        ctx.stroke();
+      }
+    }
+
+    function drawBackground() {
+      // Himmel (zweifarbig für weichen Horizont)
+      drawRect(0, 0, W, 220, "#7EC8E3");
+      drawRect(0, 220, W, 350, "#B3E5FC");
+
+      // Sonne
+      drawOval(572, 32, 668, 128, "#FFF3B0");
+      drawOval(586, 46, 654, 114, "#FFE066");
+
+      // Wolken
+      for (const cloud of clouds) {
+        const { cx, cy, scale: s } = cloud;
+        drawOval(cx - 45 * s, cy - 18 * s, cx + 10 * s, cy + 20 * s, "#FFFFFF");
+        drawOval(cx - 20 * s, cy - 30 * s, cx + 35 * s, cy + 18 * s, "#FFFFFF");
+        drawOval(cx + 5 * s, cy - 15 * s, cx + 55 * s, cy + 20 * s, "#FFFFFF");
+      }
+
+      // Sanfte grüne Hügel (Wiese)
+      drawOval(-120, 265, 520, 620, "#6CC04A");
+      drawOval(230, 250, 890, 640, "#5CB83B");
+      drawRect(0, 345, W, H, "#4FA832");
+
+      // Grashalme
+      ctx.strokeStyle = "#3D8B24";
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      for (const [gx, gy] of grassBlades) {
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - 4, gy - 11);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 4, gy - 10);
+        ctx.stroke();
+      }
+
+      // Blumen
+      for (const [fx, fy, col] of flowers) {
+        drawOval(fx - 5, fy - 5, fx + 5, fy + 5, col);
+        drawOval(fx - 2, fy - 2, fx + 2, fy + 2, "#F59E0B");
+      }
+    }
+
+    function drawPaper() {
+      drawRect(
+        paperCoords[0],
+        paperCoords[1],
+        paperCoords[2],
+        paperCoords[3],
+        "#FFFDF7",
+        "#DDD2BE",
+        2
+      );
+    }
+
+    function drawFlap(ey0) {
+      const tipY = (ey0 + 85) - 170 * easeInOut(flapProgress);
+      const fill = flapBehindPaper ? "#DFCCA8" : "#FDF7EC";
+      drawPolygon(
+        [[x0, ey0], [x1, ey0], [CX, tipY]],
+        fill,
+        "#D4C0A1",
+        1.5
+      );
+    }
+
+    function drawEnvelope() {
+      const ey0 = y0 + currentOffset;
+      const ey1 = y1 + currentOffset;
+      const ecy = CY + currentOffset;
+
+      // Schatten auf der Wiese
+      const shrink = -currentOffset * 0.8;
+      drawOval(x0 + 18 + shrink, y1 + 18, x1 - 18 - shrink, y1 + 36, "#3B8224");
+
+      // Rückseite des Umschlags
+      drawRect(x0, ey0, x1, ey1, "#E8D7BC", "#CBB592", 2);
+
+      // Geöffnete Klappe liegt hinter dem Papier
+      if (flapBehindPaper) {
+        drawFlap(ey0);
+      }
+
+      // Papier im Umschlag (während OPENING_FLAP >= 0.5 und SLIDING_OUT)
+      if (paperVisible && !paperOnTop) {
+        drawPaper();
+      }
+
+      // Vordere Umschlag-Klappen (Tasche)
+      drawPolygon([[x0, ey0], [CX, ecy], [x0, ey1]], "#F6EBDA", "#D4C0A1", 1.5);
+      drawPolygon([[x1, ey0], [CX, ecy], [x1, ey1]], "#F2E4CE", "#D4C0A1", 1.5);
+      drawPolygon([[x0, ey1], [CX, ecy - 12], [x1, ey1]], "#FAF2E4", "#D4C0A1", 1.5);
+
+      // Geschlossene / sich öffnende Klappe vor dem Papier
+      if (!flapBehindPaper) {
+        drawFlap(ey0);
+      }
+
+      // Rotes Wachssiegel & Hinweis nur im IDLE-Zustand
+      if (state === "IDLE") {
+        const sy = ey0 + 85;
+        drawOval(CX - 17, sy - 17, CX + 17, sy + 17, "#C0392B", "#922B21", 2);
+        drawOval(CX - 12, sy - 12, CX + 12, sy + 12, "#D94336", "#B03A2E", 1);
+
+        ctx.fillStyle = "#FFF5F5";
+        ctx.font = "bold 16px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("♥", CX, sy + 1);
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "bold 16px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Klick auf den Brief, um ihn zu öffnen", CX, y1 + 58);
+      }
+
+      // Papier im Vordergrund (EXPANDING & OPEN)
+      if (paperVisible && paperOnTop) {
+        drawPaper();
+      }
+    }
+
+    function wrapTextLines(text, maxWidth) {
+      const paragraphs = text.split("\n");
+      const lines = [];
+      for (const para of paragraphs) {
+        const trimmed = para.trimEnd();
+        if (trimmed === "") {
+          lines.push("");
+          continue;
+        }
+        const words = trimmed.split(/\s+/);
+        let current = words[0] || "";
+        for (let i = 1; i < words.length; i++) {
+          const test = current + " " + words[i];
+          if (ctx.measureText(test).width <= maxWidth) {
+            current = test;
+          } else {
+            lines.push(current);
+            current = words[i];
+          }
+        }
+        lines.push(current);
+      }
+      return lines;
+    }
+
+    function drawLetterContent() {
+      if (state !== "OPEN") return;
+
+      const [px0, py0, px1, py1] = paperFull;
+
+      // Dezenter Innenrahmen auf dem Briefpapier
+      drawRect(px0 + 14, py0 + 14, px1 - 14, py1 - 14, null, "#E6DAC6", 1.5);
+
+      // Überschrift
+      ctx.fillStyle = "#4A3728";
+      ctx.font = "bold 26px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(UEBERSCHRIFT, CX, py0 + 52);
+
+      // Trennlinie unter der Überschrift
+      ctx.beginPath();
+      ctx.moveTo(CX - 90, py0 + 78);
+      ctx.lineTo(CX + 90, py0 + 78);
+      ctx.strokeStyle = "#D8C8AE";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Haupttext (zentriert, automatisch umgebrochen auf max. 430px)
+      ctx.fillStyle = "#3B2F2F";
+      ctx.font = "16.5px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const lines = wrapTextLines(NACHRICHT, 430);
+      let cursorY = py0 + 102;
+      const lineHeight = 20.5;
+      const emptyLineHeight = 14;
+      for (const line of lines) {
+        if (line === "") {
+          cursorY += emptyLineHeight;
+        } else {
+          ctx.fillText(line, CX, cursorY);
+          cursorY += lineHeight;
+        }
+      }
+
+      // Absender unten rechts
+      ctx.fillStyle = "#5C4433";
+      ctx.font = "italic 16.5px Georgia, serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      const senderLines = ABSENDER.split("\n");
+      const senderLineHeight = 22;
+      for (let i = 0; i < senderLines.length; i++) {
+        const offsetFromBottom = (senderLines.length - 1 - i) * senderLineHeight;
+        ctx.fillText(senderLines[i], px1 - 45, py1 - 30 - offsetFromBottom);
+      }
+
+      // Optionaler Schließen-Link unten mittig
+      if (SCHLIESSEN_TEXT) {
+        ctx.fillStyle = "#9A8568";
+        ctx.font = "13px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const cyClose = py1 - 28;
+        ctx.fillText(SCHLIESSEN_TEXT, CX, cyClose);
+        const tw = ctx.measureText(SCHLIESSEN_TEXT).width;
+        ctx.beginPath();
+        ctx.moveTo(CX - tw / 2, cyClose + 7);
+        ctx.lineTo(CX + tw / 2, cyClose + 7);
+        ctx.strokeStyle = "#9A8568";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Maus- & Touch-Interaktion
+    function getCanvasPos(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * W,
+        y: ((event.clientY - rect.top) / rect.height) * H,
+      };
+    }
+
+    function isInsideEnvelope(mx, my) {
+      const ey0 = y0 + currentOffset;
+      const ey1 = y1 + currentOffset;
+      return mx >= x0 && mx <= x1 && my >= ey0 && my <= ey1;
+    }
+
+    function isInsideCloseBtn(mx, my) {
+      if (!SCHLIESSEN_TEXT || state !== "OPEN") return false;
+      const py1 = paperFull[3];
+      return mx >= CX - 70 && mx <= CX + 70 && my >= py1 - 42 && my <= py1 - 14;
+    }
+
+    function resetEnvelope() {
+      state = "IDLE";
+      idlePhase = 0.0;
+      currentOffset = 0.0;
+      startOffset = 0.0;
+      animT = 0.0;
+      flapProgress = 0.0;
+      flapBehindPaper = false;
+      paperVisible = false;
+      paperOnTop = false;
+      paperCoords = [...paperStart];
+      canvas.style.cursor = "default";
+    }
+
+    canvas.addEventListener("mousemove", (e) => {
+      const { x, y } = getCanvasPos(e);
+      if (
+        (state === "IDLE" && isInsideEnvelope(x, y)) ||
+        isInsideCloseBtn(x, y)
+      ) {
+        canvas.style.cursor = "pointer";
+      } else {
+        canvas.style.cursor = "default";
+      }
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      canvas.style.cursor = "default";
+    });
+
+    canvas.addEventListener("click", (e) => {
+      const { x, y } = getCanvasPos(e);
+      if (state === "IDLE" && isInsideEnvelope(x, y)) {
+        canvas.style.cursor = "default";
+        startOffset = currentOffset;
+        animT = 0.0;
+        flapProgress = 0.0;
+        flapBehindPaper = false;
+        state = "OPENING_FLAP";
+      } else if (isInsideCloseBtn(x, y)) {
+        resetEnvelope();
+      }
+    });
+
+    // Animationsschleife (normiert auf 16ms wie Tkinter root.after(16, ...))
+    let lastTime = performance.now();
+
+    function tick(now) {
+      const dt = Math.min((now - lastTime) / 16, 3);
+      lastTime = now;
+
+      // Wolken bewegen
+      for (const cloud of clouds) {
+        cloud.cx += cloud.speed * dt;
+        const leftEdge = cloud.cx - 45 * cloud.scale;
+        if (leftEdge > W + 60) {
+          cloud.cx -= (W + 180);
+        }
+      }
+
+      if (state === "IDLE") {
+        idlePhase += 0.055 * dt;
+        currentOffset = Math.sin(idlePhase) * 7.5;
+        flapProgress = 0.0;
+      } else if (state === "OPENING_FLAP") {
+        animT = Math.min(1.0, animT + 0.04 * dt);
+        currentOffset = startOffset * (1.0 - easeOutCubic(animT));
+        flapProgress = animT;
+
+        if (animT >= 0.5 && !flapBehindPaper) {
+          flapBehindPaper = true;
+          paperVisible = true;
+        }
+
+        if (animT >= 1.0) {
+          animT = 0.0;
+          state = "SLIDING_OUT";
+        }
+      } else if (state === "SLIDING_OUT") {
+        animT = Math.min(1.0, animT + 0.035 * dt);
+        const shiftY = -150 * easeOutCubic(animT);
+        paperCoords = [
+          paperStart[0],
+          paperStart[1] + shiftY,
+          paperStart[2],
+          paperStart[3] + shiftY,
+        ];
+
+        if (animT >= 1.0) {
+          animT = 0.0;
+          paperOnTop = true;
+          state = "EXPANDING";
+        }
+      } else if (state === "EXPANDING") {
+        animT = Math.min(1.0, animT + 0.045 * dt);
+        const p = easeInOut(animT);
+        paperCoords = paperLifted.map((a, i) => a + (paperFull[i] - a) * p);
+
+        if (animT >= 1.0) {
+          paperCoords = [...paperFull];
+          state = "OPEN";
+        }
+      }
+
+      // Szene zeichnen
+      ctx.clearRect(0, 0, W, H);
+      drawBackground();
+      drawEnvelope();
+      drawLetterContent();
+
+      requestAnimationFrame(tick);
+    }
+
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
